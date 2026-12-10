@@ -1,0 +1,109 @@
+# Shelly MobaLedLib Extension
+
+Steuert einen Shelly RGBW (Gen2, z.B. Shelly Plus RGBW PM) per WLAN von der MobaLedLib aus,
+z.B. die Deckenbeleuchtung der Moba mit langsamen, stufenlosen Uebergaengen.
+
+Nur fuer ESP32.
+
+<img src="extras/Bilder/Shelly_Plus_RGBW_PM.png" width="350" alt="Shelly Plus RGBW PM">
+
+Kanalzuordnung im RGBW Profil: Kanal 0 = R (O1), 1 = G (O2), 2 = B (O3), 3 = W (O4).
+Die LED Streifen werden zwischen `+` und dem jeweiligen Ausgang angeschlossen (12 oder 24 V).
+
+## Installation
+
+1. Ordner `ShellyMLX` in `Documents\Arduino\libraries` kopieren.
+2. Shelly im Router eine feste IP geben oder einen Namen vergeben (z.B. `Deckenlicht`, erreichbar als `Deckenlicht.local`).
+3. Profil des Shelly waehlen:
+   * **RGBW** (empfohlen fuer Sonnenauf-/untergang): Kanal 0..3 = R, G, B, W. Gedimmt wird ueber die Farbwerte 0..255,
+     die Uebergaenge blendet der Shelly weich. Dunkelster Wert: 1/255.
+   * **Light**: 4 einzelne Kanaele, nur ganze Prozent. Das Script blendet zwischen den Stufen lange ueber.
+     Aber: Beim Einschalten blendet der Shelly nicht ueber, der Schritt von 0 auf 1 % ist sichtbar (getestet 07.12.26).
+     Im RGBW Profil ist z.B. Rot 15/255 bei 1 % Helligkeit noch gerade sichtbar => Kein Sprung.
+4. Script `extras/Shelly_MLL_Dimmer.js` im Shelly Web-Interface unter *Scripts* anlegen,
+   starten und *Run on startup* aktivieren. Das Profil wird automatisch erkannt.
+   Nach einem Update der Extension auch das Script auf dem Shelly erneuern (Version steht in der Script Konsole).
+   Im RGBW Profil die Default-Uebergangszeit des Shelly auf 0 stellen, damit Spruenge sofort ausgefuehrt werden.
+5. Test im Browser: `http://Deckenlicht.local/script/1/mll?ch=0&b=128&t=10`
+   => Kanal 0 dimmt in 10 s auf 128 (Helligkeit 0..255 wie bei der MLL).
+   Achtung Chrome: Beim Tippen in der Adresszeile werden halbe URLs schon vorab geladen. URL besser einfuegen.
+
+## Befehle im Prog_Generator
+
+* **Shelly Fade (Szene)**: `ShellyFade(InCh, "Deckenlicht", 0, 1, 153, 30)` (Kanal, Helligkeit von, bis, Zeit; 0..255)
+  Die Dimmzeit gilt fuer die Strecke "von" -> "bis". Startet die Rampe woanders, passt der Shelly die Zeit an.
+  Sendet nur beim Einschalten des Eingangs. Mehrere Zeilen pro Kanal moeglich:
+
+  | Eingang | von | bis | Zeit | Wirkung |
+  |---|---|---|---|---|
+  | Tag | 1 | 153 | 30 | hochdimmen |
+  | Nacht | 153 | 1 | 30 | auf Minimum herunterdimmen |
+  | Aus-Taster | 0 | 0 | 0 | aus |
+
+* **Shelly als LED**: `ShellyLED(LED, "Deckenlicht", 4, 1000)` (LED, Name, Kanaele, Zeitfaktor ms)
+  Steuerung ueber das leds[] Array (Farbtest, Pattern_Configurator). Pro Shelly Kanal zwei Werte:
+  Helligkeit 0..255 und Dimmzeit 0..255 x Zeitfaktor (0 = sofort), Reihenfolge W0 Z0 W1 Z1 ...
+  4 Kanaele = 8 Werte, es werden 3 LEDs reserviert. Gesendet wird nur, wenn sich eine Helligkeit aendert.
+
+**Shelly Adresse:** Name oder IP. Ohne Punkt wird `.local` angehaengt (mDNS).
+Den Namen vergibt man im Shelly unter *Settings > Device name*. Jeder Shelly braucht einen eigenen Namen.
+Vordefiniert sind `Deckenlicht` und `Deckenlicht1` .. `Deckenlicht4`, diese koennen ohne Anfuehrungszeichen
+eingetragen werden. Andere Namen entweder mit Anfuehrungszeichen (`"Kantenlicht"`) oder vorher in der
+Excel Tabelle definieren: `#define Kantenlicht "Kantenlicht"`.
+
+**Hinweis Farbtest:** Der Farbtest des Pattern_Configurators steuert keine Extensions an, ShellyLED reagiert
+dort nicht. Zum Testen die Werte im Web-Interface des Shelly einstellen oder den Browser-Befehl (s.o.) benutzen.
+
+## WLAN
+
+* Mit der RealTimeClockMLX (WPS) wird deren WLAN mitbenutzt.
+* Sonst in der Excel Tabelle: `#define SHELLY_WIFI_SSID "..."` und `#define SHELLY_WIFI_PWD "..."`
+
+## Optionale #defines
+
+| Define | Default | Bedeutung |
+|---|---|---|
+| SHELLY_SCRIPT_ID | 1 | ID des Scripts auf dem Shelly |
+| SHELLY_MDNS_NAME | "MobaLedLib" | mDNS Name des ESP32 |
+| SHELLY_HTTP_TIMEOUT_MS | 1500 | Timeout HTTP |
+| SHELLY_RETRY_MS | 3000 | Wiederholung bei Fehler |
+| SHELLY_DEBUG | - | Ausgaben auf der seriellen Schnittstelle |
+| SHELLY_OLED | - | Statusanzeige auf dem OLED der Platine: `2` = 0.96" SH1106 (Standard), `1` = SSD1306 |
+| SHELLY_OLED_POLL_MS | 1000 | OLED: Abstand der Statusabfragen beim Shelly |
+| SHELLY_POLL_FAILS | 3 | OLED: "Fehler" erst nach so vielen Abfragen in Folge ohne Antwort |
+| SHELLY_WIFI_SSID / SHELLY_WIFI_PWD | - | WLAN Zugangsdaten (falls nicht von einer anderen Extension) |
+
+## OLED Statusanzeige
+
+<img src="extras/Bilder/OLED_Anzeige.jpg" width="400" alt="OLED Statusanzeige">
+
+Mit `#define SHELLY_OLED 2` zeigt das OLED der Platine (I2C, SDA 21, SCL 22) nach Startbild und WLAN Status
+pro Shelly die Kanaele K0..K3: Balken, Wert, Restzeit und die Richtung (`>` hoch, `<` runter).
+Der Balken reicht von 0 bis zum groessten Wert des letzten Befehls. Der ESP fragt den Shelly jede Sekunde ab,
+dadurch werden auch Aenderungen ueber Fernbedienung oder Browser angezeigt. Mehrere Shellys werden im Wechsel gezeigt.
+
+## Fernbedienung Shelly BLU RC Button 4
+
+Das Script wertet optional eine BLU Fernbedienung aus (Einstellungen in `CFG` am Anfang des Scripts):
+kurzer Druck = Kanal hoch/runterdimmen (Richtungswechsel mit kurzem Sprung als Quittung), langer Druck (3 s) = aus.
+
+Bekannt: Waehrend eine Rampe laeuft, kommen Tastendruecke der Fernbedienung teilweise nicht beim Script an.
+
+## Script Konsole des Shelly
+
+Haken bei *Only script logs* setzen und die Seite neu laden, dann erscheinen die Ausgaben des Scripts.
+
+Fragen / Anregungen: MobaLedLib@gmx.de
+
+**Revision History:**
+
+**Ver.: 0.1.5** 10.12.26: OLED: Statusabfrage beim Shelly (zeigt auch Fernbedienung/Browser), Richtungspfeil,
+Fehler erst nach mehreren Aussetzern, abgelehnte Befehle (4xx) werden nicht wiederholt. Script 0.0.9
+
+**Ver.: 0.1.0** 10.12.26: ShellyLED mit Helligkeit + Zeit pro Kanal, nur geaenderte Kanaele werden gesendet,
+Shelly Name ohne Anfuehrungszeichen (Deckenlicht, Deckenlicht1..4), Statusanzeige auf OLED (SHELLY_OLED)
+
+**Ver.: 0.0.2** 07.12.26: ShellyDimmer entfernt, ShellyLED neu, Shelly Name statt IP (mDNS), Helligkeit 0..255,
+Script: RGBW Profil mit feiner Aufloesung, weiche Uebergaenge auch von 0 auf 1 %
+
+**Ver.: 0.0.1** 06.12.26: Erste Version
