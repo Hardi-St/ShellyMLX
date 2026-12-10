@@ -13,22 +13,31 @@ Die LED Streifen werden zwischen `+` und dem jeweiligen Ausgang angeschlossen (1
 ## Installation
 
 1. Ordner `ShellyMLX` in `Documents\Arduino\libraries` kopieren.
-2. Shelly im Router eine feste IP geben oder einen Namen vergeben (z.B. `Deckenlicht`, erreichbar als `Deckenlicht.local`).
-3. Profil des Shelly waehlen:
-   * **RGBW** (empfohlen fuer Sonnenauf-/untergang): Kanal 0..3 = R, G, B, W. Gedimmt wird ueber die Farbwerte 0..255,
-     die Uebergaenge blendet der Shelly weich. Dunkelster Wert: 1/255.
-   * **Light**: 4 einzelne Kanaele, nur ganze Prozent. Das Script blendet zwischen den Stufen lange ueber.
-     Aber: Beim Einschalten blendet der Shelly nicht ueber, der Schritt von 0 auf 1 % ist sichtbar (getestet 07.12.26).
-     Im RGBW Profil ist z.B. Rot 15/255 bei 1 % Helligkeit noch gerade sichtbar => Kein Sprung.
+2. Dem Shelly einen Namen geben (empfohlen: `Deckenlicht`, erreichbar als `Deckenlicht.local`).
+   Eine feste IP Adresse ist dann nicht noetig. Bei mehreren Shellys braucht jeder einen eigenen Namen.
+3. Profil des Shelly auf **RGBW** stellen. Das ist Pflicht, das Script ist darauf abgestimmt.
+   Kanal 0..3 = R, G, B, W. Gedimmt wird ueber die Farbwerte 0..255 (dunkelster Wert 1/255),
+   die Uebergaenge blendet der Shelly weich.
 4. Script `extras/Shelly_MLL_Dimmer.js` im Shelly Web-Interface unter *Scripts* anlegen,
-   starten und *Run on startup* aktivieren. Das Profil wird automatisch erkannt.
+   starten und *Run on startup* aktivieren.
    Nach einem Update der Extension auch das Script auf dem Shelly erneuern (Version steht in der Script Konsole).
-   Im RGBW Profil die Default-Uebergangszeit des Shelly auf 0 stellen, damit Spruenge sofort ausgefuehrt werden.
+   Die Default-Uebergangszeit des Shelly auf 0 stellen, damit Spruenge sofort ausgefuehrt werden.
 5. Test im Browser: `http://Deckenlicht.local/script/1/mll?ch=0&b=128&t=10`
    => Kanal 0 dimmt in 10 s auf 128 (Helligkeit 0..255 wie bei der MLL).
    Achtung Chrome: Beim Tippen in der Adresszeile werden halbe URLs schon vorab geladen. URL besser einfuegen.
 
 ## Befehle im Prog_Generator
+
+Beispiel in der Excel Tabelle:
+
+<img src="extras/Bilder/Excel_Beispiel.png" width="900" alt="Beispiel im Prog_Generator">
+
+* DCC Adresse 1 Gruen: Deckenlicht (Kanal 0) in 9 Sekunden von 1 auf 50 hochdimmen ("Tag")
+* DCC Adresse 1 Rot: in 9 Sekunden von 50 auf 1 herunterdimmen ("Nacht")
+* DCC Adresse 9 Rot: Licht in 1 Sekunde aus (Helligkeit 0)
+* Shelly als LED: Alle 4 Kanaele ueber 3 LEDs im leds[] Array steuern, Zeitfaktor 1000 ms.
+  Die folgende Zeile "RGB-LED einstellbar" setzt dort Kanal 0 auf 1 bzw. 127 mit 10 x 1000 ms Dimmzeit
+  und Kanal 1 auf 0 (Adresse 20, AnAus). `Next_LED(-3)` wuerde die LED Nummer wieder zuruecksetzen.
 
 * **Shelly Fade (Szene)**: `ShellyFade(InCh, "Deckenlicht", 0, 1, 153, 30)` (Kanal, Helligkeit von, bis, Zeit; 0..255)
   Die Dimmzeit gilt fuer die Strecke "von" -> "bis". Startet die Rampe woanders, passt der Shelly die Zeit an.
@@ -92,6 +101,8 @@ Bekannt: Waehrend eine Rampe laeuft, kommen Tastendruecke der Fernbedienung teil
 ## Script Konsole des Shelly
 
 Haken bei *Only script logs* setzen und die Seite neu laden, dann erscheinen die Ausgaben des Scripts.
+
+Autoren: Hardi (Hardi-St) und Claude (Anthropic)
 
 Fragen / Anregungen: MobaLedLib@gmx.de
 
