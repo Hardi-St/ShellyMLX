@@ -59,10 +59,14 @@
       #define SHELLY_WIFI_PWD  "Geheim"
   - Ohne beides wird nach SHELLY_WIFI_WAIT_MS ein WiFi.begin() mit den im ESP32
     gespeicherten Zugangsdaten versucht (falls der ESP schon mal verbunden war).
+  - Neue MLL Oberflaeche (ab 3.6): Das WLAN wird dort eingerichtet (Zugangsdaten ueber USB)
+    und vom Sketch gestartet. Ist das WLAN beim Start schon aktiv, dann laesst ShellyMLX es
+    in Ruhe, auch wenn SHELLY_WIFI_SSID definiert ist. Als mDNS Name wird dann der Hostname
+    des Sketches benutzt (stoert OTA nicht).
 
  Optionale #defines (Excel Tabelle):
    SHELLY_SCRIPT_ID        ID des Scripts auf dem Shelly (Default 1)
-   SHELLY_MDNS_NAME        mDNS Name des ESP32 (Default "MobaLedLib")
+   SHELLY_MDNS_NAME        mDNS Name des ESP32 (Default: Hostname des Sketches, sonst "MobaLedLib")
    SHELLY_HTTP_TIMEOUT_MS  Default 1500
    SHELLY_RETRY_MS         Wiederholung bei Fehler, Default 3000
    SHELLY_DEBUG            Ausgaben auf der seriellen Schnittstelle
@@ -94,6 +98,8 @@
             Versions 0.1.2  - Abgelehnte Befehle (HTTP 4xx) werden nicht endlos wiederholt
             Versions 0.1.3  - OLED: Balken ueber den Bereich des letzten Befehls (0 .. von/bis)
             Versions 0.1.4  - OLED: Status jede Sekunde vom Shelly abfragen (zeigt auch Fernbedienung, Browser)
+            Versions 0.1.6  - WLAN nicht anfassen, wenn es schon aktiv ist (neue MLL Oberflaeche, OTA),
+                              mDNS mit dem Hostnamen des Sketches, nach Neustart Balken ueber 0..255
             Versions 0.1.5  - OLED: Richtungspfeil im Balken, Bereich bleibt nach dem Ende erhalten,
                               Fehler erst nach SHELLY_POLL_FAILS Abfragen in Folge, Abfragefehler im Debug
                               Braucht Shelly_MLL_Dimmer.js ab 0.0.9
@@ -143,7 +149,7 @@
 #pragma pop_macro("Sec")
 #pragma pop_macro("Min")
 
-#define SHELLY_MLX_VERSION "0.1.5  10.12.26"
+#define SHELLY_MLX_VERSION "0.1.6  11.12.26"
 
 // Vordefinierte Shelly Namen (im Excel Dialog ohne Anfuehrungszeichen, Vorgabe Deckenlicht).
 // Andere Namen: in der Excel Tabelle z.B. #define Kantenlicht "Kantenlicht"
@@ -177,6 +183,7 @@
   #define SHELLY_SCRIPT_ID        1
 #endif
 #ifndef SHELLY_MDNS_NAME
+  #define SHELLY_MDNS_DEFAULT                    // Eigener Name nur, wenn niemand sonst einen Hostnamen gesetzt hat
   #define SHELLY_MDNS_NAME        "MobaLedLib"
 #endif
 #ifndef SHELLY_HTTP_TIMEOUT_MS
@@ -303,8 +310,10 @@ inline void ShellyStatusFromPoll(int8_t i, const char *txt)
         uint8_t m = target > start ? target : start;
         if (cur > m) m = cur;
         bool running = rest > 0 && cur != target;
-        if (running || s->scale[ch] == 0 || cur > s->scale[ch])  // Nach dem Ende den Bereich behalten,
+        if (running || (s->scale[ch] && cur > s->scale[ch]))      // Nach dem Ende den Bereich behalten,
           s->scale[ch] = m ? m : 255;                            // sonst springt der Balken auf 100%
+        else if (s->scale[ch] == 0)                              // Nach dem Neustart kein Bereich bekannt:
+          s->scale[ch] = 255;                                    // volle Skala (1 = leerer Balken)
         }
       }
     p = strchr(p, ';');
@@ -505,6 +514,12 @@ class ShellyBase : public MLLExtension
         else           SHELLY_DPRINTF("ShellyMLX: WLAN getrennt\n");
         }
       if (connected || WifiStartedByShelly()) return;
+      if (WiFi.getMode() != WIFI_OFF)     // WLAN wurde schon von jemand anderem gestartet (Sketch, RTC Extension)
+        {
+        static bool shown = false;
+        if (!shown) { shown = true; SHELLY_DPRINTF("ShellyMLX: WLAN wird vom Sketch / einer anderen Extension verwaltet\n"); }
+        return;
+        }
 
       #ifdef SHELLY_WIFI_SSID
         SHELLY_DPRINTF("ShellyMLX: WiFi.begin(\"%s\")\n", SHELLY_WIFI_SSID);
@@ -538,8 +553,18 @@ class ShellyBase : public MLLExtension
         }
       isMdns = true;
 
-      static bool mdnsStarted = false;
-      if (!mdnsStarted) mdnsStarted = MDNS.begin(SHELLY_MDNS_NAME);
+      static bool mdnsTried = false;
+      if (!mdnsTried)                  // Nur einmal. Hat der Sketch (OTA) mDNS schon gestartet, schlaegt begin() fehl => egal
+        {
+        mdnsTried = true;
+        const char *mdnsName = SHELLY_MDNS_NAME;
+        #ifdef SHELLY_MDNS_DEFAULT       // WLAN vom Sketch gestartet: dessen Hostnamen benutzen, damit OTA den richtigen Namen behaelt
+          const char *hn = WiFi.getHostname();
+          if (!WifiStartedByShelly() && hn && *hn) mdnsName = hn;
+        #endif
+        bool ok = MDNS.begin(mdnsName);
+        SHELLY_DPRINTF("ShellyMLX: mDNS '%s' %s\n", mdnsName, ok ? "gestartet" : "lief schon");
+        }
 
       char name[32];                   // Name ohne ".local"
       size_t n = dot ? (size_t)(dot - host) : len;
@@ -825,7 +850,7 @@ class ShellyLED_C : public ShellyBase
     {
       (void)data;
       for (uint8_t i = 0; i < channels; i++)
-        if (sentMask & (1 << i)) ShellyStatusSet(stat, i, sentW[i], (uint32_t)sentZ[i] * timeFactor);
+        if (sentMask & (1 << i)) ShellyStatusSet(stat, i, sentW[i], (uint32_t)sentZ[i] * timeFactor, 255);  // LED Werte: Balken immer 0..255
       bufMask &= ~sentMask;           // gesendet (neue Aenderungen bleiben markiert)
     }
 

@@ -21,6 +21,7 @@ Die LED Streifen werden zwischen `+` und dem jeweiligen Ausgang angeschlossen (1
 4. Script `extras/Shelly_MLL_Dimmer.js` im Shelly Web-Interface unter *Scripts* anlegen,
    starten und *Run on startup* aktivieren.
    Nach einem Update der Extension auch das Script auf dem Shelly erneuern (Version steht in der Script Konsole).
+   Im Shelly den **High frequency mode** einschalten, sonst pfeift das Modul.
    Die Default-Uebergangszeit des Shelly auf 0 stellen, damit Spruenge sofort ausgefuehrt werden.
 5. Test im Browser: `http://Deckenlicht.local/script/1/mll?ch=0&b=128&t=10`
    => Kanal 0 dimmt in 10 s auf 128 (Helligkeit 0..255 wie bei der MLL).
@@ -67,13 +68,16 @@ dort nicht. Zum Testen die Werte im Web-Interface des Shelly einstellen oder den
 
 * Mit der RealTimeClockMLX (WPS) wird deren WLAN mitbenutzt.
 * Sonst in der Excel Tabelle: `#define SHELLY_WIFI_SSID "..."` und `#define SHELLY_WIFI_PWD "..."`
+* Neue MLL Oberflaeche (ab 3.6): Das WLAN dort einrichten. Ist das WLAN beim Start schon aktiv, dann laesst
+  ShellyMLX es in Ruhe (auch wenn `SHELLY_WIFI_SSID` definiert ist) und benutzt fuer mDNS den Hostnamen des Sketches.
+* Ohne alles: Nach 15 s versucht ShellyMLX eine Verbindung mit den im ESP32 gespeicherten Zugangsdaten.
 
 ## Optionale #defines
 
 | Define | Default | Bedeutung |
 |---|---|---|
 | SHELLY_SCRIPT_ID | 1 | ID des Scripts auf dem Shelly |
-| SHELLY_MDNS_NAME | "MobaLedLib" | mDNS Name des ESP32 |
+| SHELLY_MDNS_NAME | Hostname des Sketches, sonst "MobaLedLib" | mDNS Name des ESP32 |
 | SHELLY_HTTP_TIMEOUT_MS | 1500 | Timeout HTTP |
 | SHELLY_RETRY_MS | 3000 | Wiederholung bei Fehler |
 | SHELLY_DEBUG | - | Ausgaben auf der seriellen Schnittstelle |
@@ -91,6 +95,27 @@ pro Shelly die Kanaele K0..K3: Balken, Wert, Restzeit und die Richtung (`>` hoch
 Der Balken reicht von 0 bis zum groessten Wert des letzten Befehls. Der ESP fragt den Shelly jede Sekunde ab,
 dadurch werden auch Aenderungen ueber Fernbedienung oder Browser angezeigt. Mehrere Shellys werden im Wechsel gezeigt.
 
+## Sonnenauf- und -untergang: Script Shelly_MLL_Sonnenaufgang.js
+
+Alternative zu `Shelly_MLL_Dimmer.js` mit allen Funktionen davon. Zusaetzlich startet ein Taster einen Ablauf
+ueber mehrere Kanaele, die nacheinander hoch- bzw. herunterdimmen (z.B. drei Gruppen warmweisser LEDs an der Decke):
+
+| Kanal | Start hoch | Dimmzeit | Start runter | Dimmzeit |
+|---|---|---|---|---|
+| B (2) | sofort | 60 s | sofort | 60 s |
+| R (0) | nach 20 s | 60 s | nach 20 s | 60 s |
+| G (1) | nach 40 s | 60 s | nach 40 s | 60 s |
+
+Herunter wird bis 1 gedimmt. Alles ist in `CFG.seq` am Anfang des Scripts einstellbar
+(Kanal, Helligkeit unten, Verzoegerung, Dimmzeit, Tasten).
+* **Tasten 1..3:** Sonnenaufgang bis 128, 160 bzw. 255 (`CFG.seq.buttons`). Kurz = dorthin, waehrend des Ablaufs
+  Umkehr. Steht das Licht schon auf der Helligkeit der Taste: Sonnenuntergang.
+* **Eingang des Shelly** (optional, `input`, als Taster und "entkoppelt" einstellen): wie eine Taste, bis `high`.
+* **Stufenschalter:** Taste 4 schaltet dieselben Kanaele gemeinsam weiter: aus, 8, 30, 80, 160, 255, dann wieder aus
+  (`CFG.steps`). Pro Druck nur ein Befehl, der Shelly blendet mit seiner "Transition duration".
+* **Lang gedrueckt (alle Tasten, mind. 1 s):** alles aus. Ausgeloest beim Loslassen, der Shelly blendet selbst aus.
+* **MLL / Browser:** `http://Deckenlicht.local/script/1/mll?seq=1` hoch, `seq=0` runter, `seq=t` umschalten, `seq=x` aus.
+
 ## Fernbedienung Shelly BLU RC Button 4
 
 Das Script wertet optional eine BLU Fernbedienung aus (Einstellungen in `CFG` am Anfang des Scripts):
@@ -107,6 +132,9 @@ Autoren: Hardi (Hardi-St) und Claude (Anthropic)
 Fragen / Anregungen: MobaLedLib@gmx.de
 
 **Revision History:**
+
+**Ver.: 0.1.6** 11.12.26: WLAN wird nicht angefasst, wenn es schon aktiv ist (neue Oberflaeche, OTA), mDNS mit dem
+Hostnamen des Sketches, OLED nach Neustart mit voller Skala
 
 **Ver.: 0.1.5** 10.12.26: OLED: Statusabfrage beim Shelly (zeigt auch Fernbedienung/Browser), Richtungspfeil,
 Fehler erst nach mehreren Aussetzern, abgelehnte Befehle (4xx) werden nicht wiederholt. Script 0.0.9
