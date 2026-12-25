@@ -108,8 +108,8 @@ ueber mehrere Kanaele, die nacheinander hoch- bzw. herunterdimmen (z.B. drei Gru
 
 Herunter wird bis 1 gedimmt. Alles ist in `CFG.seq` am Anfang des Scripts einstellbar
 (Kanal, Helligkeit unten, Verzoegerung, Dimmzeit, Tasten).
-* **Tasten 1..3:** Sonnenaufgang bis 128, 160 bzw. 255 (`CFG.seq.buttons`). Kurz = dorthin, waehrend des Ablaufs
-  Umkehr. Steht das Licht schon auf der Helligkeit der Taste: Sonnenuntergang.
+* **Tasten 1..3:** Licht aus: Sonnenaufgang bis 128, 160 bzw. 255 (`CFG.seq.buttons`). Licht an: Sonnenuntergang.
+  Waehrend des Ablaufs kehrt jede dieser Tasten die Richtung um.
 * **Eingang des Shelly** (optional, `input`, als Taster und "entkoppelt" einstellen): wie eine Taste, bis `high`.
 * **Stufenschalter:** Taste 4 schaltet dieselben Kanaele gemeinsam weiter: aus, 8, 30, 80, 160, 255, dann wieder aus
   (`CFG.steps`). Pro Druck nur ein Befehl, der Shelly blendet mit seiner "Transition duration".

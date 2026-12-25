@@ -8,9 +8,9 @@
 //   Hoch:   Blau sofort, Rot nach 20 s, Gruen nach 40 s, jeder Kanal dimmt 60 s (bis zur Helligkeit der Taste)
 //   Runter: ebenfalls Blau zuerst, dann Rot, dann Gruen
 //
-// Tasten 1..3:    Sonnenaufgang bis 128, 160 bzw. 255 (CFG.seq.buttons). Kurz: hoch bzw. runter,
-//                 waehrend der Ablauf laeuft: Umkehr. Steht das Licht schon auf der Helligkeit der Taste,
-//                 dann Sonnenuntergang. Kanaele, die noch auf ihren Start warten, bleiben bis dahin stehen.
+// Tasten 1..3:    Licht aus: Sonnenaufgang bis 128, 160 bzw. 255 (CFG.seq.buttons). Licht an: Sonnenuntergang.
+//                 Waehrend der Ablauf laeuft (egal welche Taste): Umkehr.
+//                 Kanaele, die noch auf ihren Start warten, bleiben bis dahin stehen.
 // Taster (lang):  Alle Kanaele des Ablaufs aus (beim Loslassen, wenn mindestens bluLongMs gedrueckt)
 // Taste 4:        Stufenschalter fuer dieselben Kanaele (CFG.steps): jeder Druck eine Stufe heller,
 //                 nach der hellsten wieder aus. Ueberblendzeit wie im Shelly eingestellt. Lang: aus.
@@ -45,19 +45,25 @@
 // 08.12.26: Neue, einfache Rampe: Der Shelly dimmt, nur wenige Knickpunkte (Idee Hardi)
 //           Sprung als Quittung bei Richtungsumkehr, Dimmzeit fuer die ganze Strecke (f=...),
 //           Fernbedienung: eigene Erkennung "lang gedrueckt"
-// 24.12.26: 0.1.7: Tasten 1..3 = Sonnenaufgang bis 128/160/255, langer Druck erst beim Loslassen
-// 24.12.26: 0.1.6: Ausschalten (lang gedrueckt) ebenfalls mit einem Befehl, der Shelly blendet selbst
-// 24.12.26: 0.1.5: Stufenschalter als eigene Routine: ein Befehl, der Shelly blendet selbst (Transition duration)
-// 24.12.26: 0.1.4: Naechster Abschnitt genau zur richtigen Zeit (eigener Timer), Stufenschalter mit der Ueberblendzeit des Shelly und Knickpunkten, Quittung (blip) aus
-// 24.12.26: 0.1.3: Fehler: Lief der Scanner schon, kamen keine Tasten an => immer Subscribe()
-// 24.12.26: 0.1.2: Laengeres Bluetooth Empfangsfenster (bleWindow/bleInterval), Takt 500 ms (tickMs)
-// 23.12.26: 0.1.1: Sonnenaufgang bis 255 in 60 s, Taste 4 = Stufenschalter (CFG.steps)
-// 23.12.26: Abgeleitet: Shelly_MLL_Sonnenaufgang.js mit Ablauf ueber 3 Kanaele (CFG.seq), bluLongMs 1000
 // 10.12.26: v=... mit eigener Zeit pro Kanal (tm=...), Meldung "fertig" am Ende einer Rampe
 //           Leere Werte in v=... (z.B. v=,200,,) lassen den Kanal unveraendert
 //           Statusabfrage s=1 fuer die Anzeige der MLL (OLED)
+//           (bis hier gemeinsam mit Shelly_MLL_Dimmer.js 0.0.9)
+// 23.12.26: 0.1.0: Abgeleitet: Shelly_MLL_Sonnenaufgang.js mit Ablauf ueber 3 Kanaele (CFG.seq), bluLongMs 1000
+// 23.12.26: 0.1.1: Sonnenaufgang bis 255 in 60 s, Taste 4 = Stufenschalter (CFG.steps)
+// 24.12.26: 0.1.2: Laengeres Bluetooth Empfangsfenster (bleWindow/bleInterval), Takt 500 ms (tickMs)
+// 24.12.26: 0.1.3: Fehler: Lief der Scanner schon, kamen keine Tasten an => immer Subscribe()
+// 24.12.26: 0.1.4: Naechster Abschnitt genau zur richtigen Zeit (eigener Timer),
+//                  Stufenschalter mit der Ueberblendzeit des Shelly, Quittung (blip) aus
+// 24.12.26: 0.1.5: Stufenschalter als eigene Routine: ein Befehl, der Shelly blendet selbst (Transition duration)
+// 24.12.26: 0.1.6: Ausschalten (lang gedrueckt) ebenfalls mit einem Befehl, der Shelly blendet selbst
+// 24.12.26: 0.1.7: Tasten 1..3 = Sonnenaufgang bis 128/160/255, langer Druck erst beim Loslassen
+// 24.12.26: 0.1.8: Status LED an Kanal 3 (W): pulsiert beim Dimmen (CFG.statusCh)
+// 24.12.26: 0.1.9: Status LED am Ende aus, Helligkeit statusBright
+// 24.12.26: 0.2.0: Revision History sortiert, statusBright 32, statusPeriodMs 4000
+// 25.12.26: 0.2.1: Tasten 1..3: Licht an => Sonnenuntergang (statt zur Helligkeit der Taste), Umkehr mit jeder Taste
 
-let VERSION = "0.1.7  24.12.26";
+let VERSION = "0.2.1  25.12.26";
 
 // ===================== Konfiguration =====================
 let CFG = {
@@ -77,6 +83,11 @@ let CFG = {
   blipPercent: 60,     // um so viele Prozent in die neue Richtung, die neue Rampe laeuft von dort weiter
                        // Sofort geht nur, wenn im Shelly die Standard-Ueberblendzeit (Transition) auf 0 steht,
                        // sonst springt es mit dieser Zeit.
+  statusCh:  3,        // Status LED an diesem Kanal (nur RGBW Profil, 3 = W), -1 = keine.
+                       // Blinkt (pulsiert) waehrend gedimmt wird, aus wenn fertig.
+  statusBright: 32,    // Helligkeit der Status LED (0..255)
+                       // Befehle fuer diesen Kanal (MLL) werden dann ignoriert.
+  statusPeriodMs: 4000, // Waehrend einer Rampe: so oft wird gesendet und die Status LED umgeschaltet [ms] (>= 500)
   tickMs:    500,      // Takt des Scripts waehrend einer Rampe [ms] (laenger = weniger Last)
   bleInterval: 100,    // Bluetooth Empfang: alle bleInterval ms ...
   bleWindow:   90,     // ... so viele ms zuhoeren (Standard des Shelly: 30 von 320 ms)
@@ -160,11 +171,14 @@ function lightSend(c, v, trMs) {
   Shelly.call("Light.Set", a);
 }
 
+let statusVal = 0;                   // Aktueller Wert der Status LED
+function statusUsed() { return RGBW && CFG.statusCh >= 0 && CFG.statusCh < NCH; }
+
 function rgbwSend(v, trMs) {
   let tr = Math.round(trMs / 100) / 10;
   let q = [];
   for (let i = 0; i < NCH; i++) {
-    let x = Math.round(v[i]);
+    let x = Math.round((statusUsed() && i === CFG.statusCh) ? statusVal : v[i]);
     q.push(x < 0 ? 0 : (x > 255 ? 255 : x));
   }
   // Nie ausschalten, nur auf 0 setzen (sonst blitzt der Shelly beim Einschalten mit alten Werten auf)
@@ -201,6 +215,15 @@ function rgbwPlan(t) {
       if (s.active && (s.jumpAt === tn || s.k[s.k.length - 1][0] - s.k[0][0] < 500)) wanted = true;
     }
     if (!wanted) tn = t + 500;
+  }
+  if (statusUsed()) {                // Status LED: regelmaessig senden und dabei umschalten
+    let ramp = false;
+    for (let i = 0; i < NCH; i++) if (i !== CFG.statusCh && ch[i].active) ramp = true;
+    if (ramp) {
+      let p = CFG.statusPeriodMs < 500 ? 500 : CFG.statusPeriodMs;
+      if (tn - t > p) tn = t + p;
+      statusVal = statusVal > 0 ? 0 : CFG.statusBright;
+    }
   }
   let v = [];
   for (let i = 0; i < NCH; i++) v.push(valueAt(ch[i], tn));
@@ -266,6 +289,7 @@ function tick() {
       let any = false;
       for (let c = 0; c < NCH; c++) if (ch[c].active) any = true;
       if (any) rgbwPlan(t);
+      else statusIdle();
     }
   } else {
     for (let c = 0; c < NCH; c++) {
@@ -379,6 +403,16 @@ if (RGBW) {
   }
 }
 
+// Status LED: Nichts zu tun => aus
+function statusIdle() {
+  if (!statusUsed() || statusVal === 0) return;
+  statusVal = 0;
+  let v = [];
+  for (let i = 0; i < NCH; i++) v.push(valueAt(ch[i], nowMs()));
+  rgbwSend(v, 0);                    // Ohne Zeitangabe: Shelly blendet mit seiner Einstellung
+}
+if (statusUsed() && ch[CFG.statusCh].v > 0) { statusVal = -1; statusIdle(); }   // Beim Start aus
+
 // ===================== Sonnenauf-/untergang (mehrere Kanaele nacheinander) =====================
 let seqPend = [];                    // Wartende Starts: { e: Eintrag aus CFG.seq.channels, up, at }
 let seqUp = false;                   // Richtung des letzten Ablaufs (true = zur Helligkeit seqHigh)
@@ -434,17 +468,13 @@ function seqStart(up, high) {
 function seqToggle(high) {
   let h = (high === undefined) ? -1 : high;
   let up;
-  if (seqRunning() && h === seqHigh) up = !seqUp;   // Gleiche Taste waehrend des Ablaufs: Umkehr
-  else {                             // Sonst: Steht alles auf der Helligkeit dieser Taste => runter, sonst dorthin
-    up = false;
+  if (seqRunning()) up = !seqUp;     // Waehrend des Ablaufs (egal welche Taste): Richtung umkehren
+  else {                             // Sonst: Licht an => runter (Sonnenuntergang), aus => hoch bis h
+    up = true;
     let l = CFG.seq.channels;
-    for (let i = 0; i < l.length; i++) {
-      let s = ch[l[i].ch];
-      let goal = s.active ? s.k[s.k.length - 1][1] : s.v;
-      if (Math.abs(goal - (h >= 0 ? h : l[i].high)) > 0.5) up = true;
-    }
+    for (let i = 0; i < l.length; i++) if (valueAt(ch[l[i].ch], nowMs()) > l[i].low + 0.5) up = false;
   }
-  seqStart(up, h);
+  seqStart(up, up ? h : undefined);
 }
 
 function seqOff() {
@@ -497,9 +527,8 @@ function setDirect(next) {
     v[l[i].ch] = next;
   }
   if (RGBW) {
-    let q = [];
-    for (let i = 0; i < NCH; i++) q.push(Math.round(v[i]));
-    Shelly.call("RGBW.Set", { id: 0, on: true, brightness: 100, rgb: [q[0], q[1], q[2]], white: q[3] });
+    if (statusUsed()) statusVal = CFG.statusBright;  // Status LED an, bis der Shelly fertig ist (blinken geht hier nicht)
+    rgbwSend(v, 0);                   // Ohne Zeitangabe: Der Shelly blendet mit seiner Einstellung
     rgbwSegEnd = t + dur;                 // tick() schliesst die Kanaele danach ab
     if (segTimer !== null) Timer.clear(segTimer);
     segTimer = Timer.set(dur + 20, false, function () { segTimer = null; tick(); });
